@@ -104,7 +104,7 @@ GOOS=linux GOARCH=arm64 go build -o reloc-revived-linux-arm64 .
 | **Egern** | ✅ 1.30.0+ / 2.22.0+ 原生 Tailscale | `prev_hop` | 支持入站（默认关） | ✅ |
 | **Stash** | ✅ 3.4.1+ 原生 `type: tailscale` | `dialer-proxy` | `accept-inbound: true` | ✅ |
 | **Shadowrocket** | ✅ 2.2.91+ / 2.2.92+ 内置 Tailscale | 「代理通过」/ `chain` | 未见明确入站开关（建议仅作手机端） | ✅（仅作发起端） |
-| **Quantumult X** | ✅ 1.10.0 (978)+ TestFlight 内置 Tailscale | 无需（IP 层直转） | —（仅作发起端） | ✅（1.10.0+ TF） |
+| **Quantumult X** | ✅ 1.10.0 (978)+ TestFlight 内置 Tailscale | 规则加 `via-interface=%TUN%` | —（仅作发起端） | ✅（1.10.0+ TF，见 [#1](https://github.com/Reukix/Reloc2/issues/1)） |
 
 > [!TIP]
 > **关于入站**：流量方向固定为 `iPhone（出站） → 服务端（入站）`。**iPhone 端永远不需要开启入站**；只有运行 `reloc-revived` 的那一端才需要入站（建议直接使用官方 Tailscale，或按上表开启对应开关）。
@@ -131,7 +131,15 @@ GOOS=linux GOARCH=arm64 go build -o reloc-revived-linux-arm64 .
   ```
 - **Stash**：定义 `type: tailscale` 节点后，在 HTTP 代理节点上配置 `dialer-proxy: <Tailscale 节点名>`。
 - **Shadowrocket**：在设置中启用内置 Tailscale，添加指向 `<Tailscale IP>:8463` 的 HTTP 节点，并在「代理通过」中选择 Tailscale。
-- **Quantumult X**：需 **1.10.0 (978)+ TestFlight**，在 **设置 → 其他设置 → VPN → Tailscale** 中开启并用 Auth Key 注册加入 tailnet（支持官方与自托管控制服务器）；添加指向 `<Tailscale IP>:8463` 的 HTTP 节点并将 5 条域名分流过去。因 Tailscale 流量直接在 IP 层转发，无需额外链式参数。
+- **Quantumult X**：需 **1.10.0 (978)+ TestFlight**，在 **设置 → 其他设置 → VPN → Tailscale** 中开启并用 Auth Key 注册加入 tailnet（支持官方与自托管控制服务器）；在 `[server_local]` 添加指向 `<Tailscale IP>:8463` 的 HTTP 节点（如命名为 `RELOC-Revived`）。**关键**：QX 内置 Tailscale 挂在 TUN 的 IP 层，而上游代理出站连接默认绕过 TUN，因此需在 `[filter_local]` 分流规则末尾加上 `via-interface=%TUN%` 强制送回 TUN 以进入 Tailscale 隧道（参考 [#1](https://github.com/Reukix/Reloc2/issues/1)）：
+  ```ini
+  [filter_local]
+  host, gs-loc.apple.com, RELOC-Revived, via-interface=%TUN%
+  host, gs-loc-cn.apple.com, RELOC-Revived, via-interface=%TUN%
+  host, gsp-ssl.ls.apple.com, RELOC-Revived, via-interface=%TUN%
+  host, bluedot.is.autonavi.com, RELOC-Revived, via-interface=%TUN%
+  host, bluedot.is.autonavi.com.gds.alibabadns.com, RELOC-Revived, via-interface=%TUN%
+  ```
 
 若某客户端显式链式转发报错，可去掉链式字段，改用 `IP-CIDR,<Tailscale IP>/32,<Tailscale 节点>,no-resolve` 按路由分流测试。
 
